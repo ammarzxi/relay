@@ -53,4 +53,25 @@ router.post("/:token", async (req, res, next) => {
     }
 });
 
+router.get("/:token/requests", async (req, res, next) => {
+    try {
+        const token = req.params.token;
+        const result = await pool.query("SELECT * FROM webhooks WHERE token = $1", [token]);
+        if (result.rows.length === 0) {
+          return res.status(404).json({
+                message: "Webhook doesn't exist!"
+            });
+        };
+        
+        const id = result.rows[0].id;
+        const requests = await pool.query("SELECT * FROM webhook_requests WHERE webhook_id = $1 ORDER BY received_at DESC", [id]);
+        
+        res.status(200).json({
+            result: requests.rows
+        });
+    } catch (err) {
+        next(err);
+    };
+});
+
 export default router;
