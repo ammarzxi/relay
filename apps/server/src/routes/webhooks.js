@@ -37,11 +37,17 @@ router.post("/:token", async (req, res, next) => {
             query: req.query,
             url: req.originalUrl,
         };
-        console.log(data)
+        // console.log(data)
 
+        const id = result.rows[0].id;
+
+        const insert = await pool.query(`INSERT INTO webhook_requests (webhook_id, method, headers, body, query, url) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`, [id, data.method, data.headers, data.body, data.query, data.url])
+        
         res.status(200).json({
-            message: "Webhook exists"
+            message: "Webhook added",
+            result: insert.rows[0]
         });
+
     } catch (err) {
         next(err)
     }
