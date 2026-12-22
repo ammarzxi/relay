@@ -1,6 +1,9 @@
+import replayQueue from "../queues/queues.js";
 import { Router } from "express";
 import { randomBytes } from "crypto";
 import pool from "../config/db.js";
+import { validateDestination } from "../utility/validate-destination.js";
+import createAgent from "../utility/agent.js";
 
 const router = Router();
 
@@ -72,6 +75,81 @@ router.get("/:token/requests", async (req, res, next) => {
     } catch (err) {
         next(err);
     };
+});
+
+router.patch("/:token/destination", async (req, res, next) => {
+    try {
+
+        // reading if webhook exists
+        const token = req.params.token;
+
+        const read = await pool.query("SELECT * FROM webhooks WHERE token = $1", [token]);
+        if (read.rows.length === 0) {
+            return res.status(404).json({
+                message: "Webhook doesn't exist!"
+            });
+        }
+        
+        // updating destination url
+        const destination = req.body.destination_url;
+        const validation = await validateDestination(destination);
+        if (!validation.valid) {
+            return res.status(400).json({
+                message: validation.message
+            });
+        };
+
+        const result = await pool.query("UPDATE webhooks SET destination_url = $1 WHERE token = $2 RETURNING *", [destination, token]);
+
+        res.status(200).json({
+            message: "Successfully addded destination!",
+            result: result.rows[0]
+        });
+    } catch (err) {
+        next(err);
+    };
+});
+
+router.post("/:token/requests/:requestId/replay", async (req, res, next) => {
+    try {
+        const token = req.params.token;
+        const requestId = req.params.requestId;
+
+        const webhook = await pool.query("SELECT * FROM webhooks WHERE token = $1", [token]);
+
+        if (webhook.rows.length === 0) {
+            return res.status(404).json({
+                message: "Webhook doesn't exist!"
+            });
+        };
+
+        const requests = await pool.query("SELECT * FROM webhook_requests WHERE id = $1 AND webhook_id = $2", [requestId, webhook.rows[0].id]);
+
+        if (requests.rows.length === 0) {
+            return res.status(404).json({
+                message: "Request doesn't exist!"
+            });
+        };
+
+        if (!webhook.rows[0].destination_url) {
+            return res.status(409).json({
+                message: "Destination url doesn't exist!"
+            });
+        };
+
+        const job = await replayQueue.add("replay", {
+            token,
+            requestId
+        });
+
+        res.status(202).json({
+            message: "Replay queued!",
+            jobId: job.id
+        });
+
+    } catch (err) {
+        next(err);
+    }
 });
 
 export default router;
