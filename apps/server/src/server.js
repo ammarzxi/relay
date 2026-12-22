@@ -1,3 +1,4 @@
+import replayWorker from "./workers/workers.js";
 import "dotenv/config";
 import pool from "./config/db.js";
 import express from "express";
